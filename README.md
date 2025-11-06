@@ -43,30 +43,51 @@ npm install
 ## 使用方法
 
 ```bash
-node index.js "本のタイトル"
+node index.js "本のタイトル" [ページ番号]
 ```
 
 ### 実行例
 
 ```bash
-node index.js "ハリー・ポッターと賢者の石"
+# 最初の10件を表示（ページ番号を省略すると1ページ目）
+node index.js "ハリー・ポッター"
+
+# 2ページ目（11〜20件目）を表示
+node index.js "ハリー・ポッター" 2
+
+# 3ページ目（21〜30件目）を表示
+node index.js "ハリー・ポッター" 3
 ```
 
 ### 出力例
 
 ```
-検索中: "ハリー・ポッターと賢者の石"
+検索中: "ハリー・ポッター" (ページ 1)
 ---
-タイトル: ハリー・ポッターと賢者の石
-ASIN: 4915512371
-表紙画像URL: https://m.media-amazon.com/images/I/51XXX.jpg
+検索結果: 10件 (1〜10件目を表示)
+ページ: 1 / 10
+
+[1] ハリー・ポッターと賢者の石
+    ASIN: 4915512371
+    画像URL: https://m.media-amazon.com/images/I/51XXX.jpg
+    - Large:  https://m.media-amazon.com/images/I/51XXX.jpg
+    - Medium: https://m.media-amazon.com/images/I/41XXX.jpg
+    - Small:  https://m.media-amazon.com/images/I/31XXX.jpg
+
+[2] ハリー・ポッターと秘密の部屋
+    ...
+
+---
+次の10件を表示するには: node index.js "ハリー・ポッター" 2
 ```
 
 ## プログラムの機能
 
 - 本のタイトルで検索
-- 検索結果から最初の1件を取得
-- 書籍のタイトル、ASIN、表紙画像URLを表示
+- 1回につき10件の検索結果を表示
+- ページ番号を指定することで、次の10件を表示可能
+- 各書籍のタイトル、ASIN、画像URL（Large/Medium/Small）を表示
+- 次のページがある場合は、次のページを表示するコマンドを案内
 
 ## トラブルシューティング
 

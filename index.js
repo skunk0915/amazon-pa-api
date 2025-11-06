@@ -80,16 +80,18 @@ function createSignature(method, uri, queryString, headers, payload, secretKey, 
 }
 
 // 本を検索して表紙画像URLを取得
-async function searchBookCover(bookTitle) {
+async function searchBookCover(bookTitle, itemPage = 1) {
   const payload = JSON.stringify({
     Keywords: bookTitle,
     Resources: [
       'Images.Primary.Large',
       'Images.Primary.Medium',
+      'Images.Primary.Small',
       'ItemInfo.Title'
     ],
     SearchIndex: 'Books',
-    ItemCount: 1,
+    ItemCount: 10,
+    ItemPage: itemPage,
     PartnerTag: config.associateTag,
     PartnerType: 'Associates',
     Marketplace: process.env.MARKETPLACE || 'www.amazon.co.jp'
@@ -125,17 +127,31 @@ async function searchBookCover(bookTitle) {
     );
 
     if (response.data.SearchResult && response.data.SearchResult.Items && response.data.SearchResult.Items.length > 0) {
-      const item = response.data.SearchResult.Items[0];
-      const title = item.ItemInfo?.Title?.DisplayValue || '不明';
-      const imageUrl = item.Images?.Primary?.Large?.URL ||
-                       item.Images?.Primary?.Medium?.URL ||
-                       '画像URLが見つかりません';
+      const items = response.data.SearchResult.Items.map(item => {
+        const title = item.ItemInfo?.Title?.DisplayValue || '不明';
+        const images = {
+          large: item.Images?.Primary?.Large?.URL || null,
+          medium: item.Images?.Primary?.Medium?.URL || null,
+          small: item.Images?.Primary?.Small?.URL || null
+        };
+
+        // 利用可能な最大サイズの画像URLを取得
+        const primaryImageUrl = images.large || images.medium || images.small || '画像URLが見つかりません';
+
+        return {
+          title: title,
+          asin: item.ASIN,
+          primaryImageUrl: primaryImageUrl,
+          images: images
+        };
+      });
 
       return {
         success: true,
-        title: title,
-        imageUrl: imageUrl,
-        asin: item.ASIN
+        count: items.length,
+        page: itemPage,
+        totalPages: response.data.SearchResult.TotalResultCount ? Math.ceil(response.data.SearchResult.TotalResultCount / 10) : null,
+        items: items
       };
     } else {
       return {
@@ -156,21 +172,54 @@ async function main() {
   const args = process.argv.slice(2);
 
   if (args.length === 0) {
-    console.log('使用方法: node index.js "本のタイトル"');
-    console.log('例: node index.js "ハリー・ポッターと賢者の石"');
+    console.log('使用方法: node index.js "本のタイトル" [ページ番号]');
+    console.log('例: node index.js "ハリー・ポッター" 1');
+    console.log('    node index.js "ハリー・ポッター" 2  # 2ページ目（11-20件目）を表示');
     process.exit(1);
   }
 
-  const bookTitle = args.join(' ');
-  console.log(`検索中: "${bookTitle}"`);
+  // 最後の引数が数字の場合はページ番号として扱う
+  let page = 1;
+  let titleArgs = args;
+  const lastArg = args[args.length - 1];
+
+  if (!isNaN(lastArg) && Number(lastArg) > 0) {
+    page = parseInt(lastArg);
+    titleArgs = args.slice(0, -1);
+  }
+
+  const bookTitle = titleArgs.join(' ');
+  console.log(`検索中: "${bookTitle}" (ページ ${page})`);
   console.log('---');
 
-  const result = await searchBookCover(bookTitle);
+  const result = await searchBookCover(bookTitle, page);
 
   if (result.success) {
-    console.log(`タイトル: ${result.title}`);
-    console.log(`ASIN: ${result.asin}`);
-    console.log(`表紙画像URL: ${result.imageUrl}`);
+    const startNum = (result.page - 1) * 10 + 1;
+    console.log(`検索結果: ${result.count}件 (${startNum}〜${startNum + result.count - 1}件目を表示)`);
+    if (result.totalPages) {
+      console.log(`ページ: ${result.page} / ${result.totalPages}`);
+    }
+    console.log('');
+
+    result.items.forEach((item, index) => {
+      const itemNum = startNum + index;
+      console.log(`[${itemNum}] ${item.title}`);
+      console.log(`    ASIN: ${item.asin}`);
+      console.log(`    画像URL: ${item.primaryImageUrl}`);
+
+      // 各サイズの画像URLを表示
+      if (item.images.large) console.log(`    - Large:  ${item.images.large}`);
+      if (item.images.medium) console.log(`    - Medium: ${item.images.medium}`);
+      if (item.images.small) console.log(`    - Small:  ${item.images.small}`);
+      console.log('');
+    });
+
+    // 次のページがある場合は案内を表示
+    if (result.totalPages && result.page < result.totalPages) {
+      console.log('---');
+      console.log(`次の10件を表示するには: node index.js "${bookTitle}" ${result.page + 1}`);
+    }
   } else {
     console.log(result.message);
   }
